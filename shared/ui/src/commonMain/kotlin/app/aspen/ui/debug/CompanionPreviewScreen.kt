@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +46,11 @@ import app.aspen.ui.generated.resources.debug_guard_pass
 import app.aspen.ui.generated.resources.debug_guard_rewrite
 import app.aspen.ui.generated.resources.debug_guard_run
 import app.aspen.ui.generated.resources.debug_guard_title
+import app.aspen.ui.generated.resources.debug_reset_action
+import app.aspen.ui.generated.resources.debug_reset_body
+import app.aspen.ui.generated.resources.debug_reset_cancel
+import app.aspen.ui.generated.resources.debug_reset_confirm
+import app.aspen.ui.generated.resources.debug_reset_title
 import app.aspen.ui.companion.companionLineText
 import org.jetbrains.compose.resources.stringResource
 
@@ -63,6 +70,7 @@ fun CompanionPreviewScreen(
     safetyEngine: SafetyEngine?,
     crisisSignals: CrisisSignals?,
     onBack: () -> Unit,
+    reviewReset: ReviewResetControl? = null,
 ) {
     var moment by remember { mutableStateOf(CompanionMoment.GREETING) }
     var variant by remember { mutableStateOf(0) }
@@ -118,6 +126,59 @@ fun CompanionPreviewScreen(
             Spacer(Modifier.height(AspenTheme.spacing.m))
             GuardPlayground(safetyEngine, crisisSignals)
         }
+
+        if (reviewReset != null) {
+            Spacer(Modifier.height(AspenTheme.spacing.m))
+            ResetPanel(reviewReset)
+        }
+    }
+}
+
+/**
+ * Review-build only: hands the reviewer a clean first-run so the next language pass starts from
+ * the questionnaire. Confirmed before it fires — it is irreversible and clears the device stores.
+ */
+@Composable
+private fun ResetPanel(reviewReset: ReviewResetControl) {
+    var confirming by remember { mutableStateOf(false) }
+
+    Text(
+        stringResource(Res.string.debug_reset_title),
+        style = AspenTheme.typography.label,
+        color = AspenTheme.colors.textSecondary,
+    )
+    Text(
+        stringResource(Res.string.debug_reset_body),
+        style = AspenTheme.typography.caption,
+        color = AspenTheme.colors.textMuted,
+    )
+    Spacer(Modifier.height(AspenTheme.spacing.s))
+    AspenQuietButton(
+        label = stringResource(Res.string.debug_reset_action),
+        onClick = { confirming = true },
+    )
+
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            shape = AspenTheme.shapes.large,
+            containerColor = AspenTheme.colors.surface,
+            titleContentColor = AspenTheme.colors.textPrimary,
+            textContentColor = AspenTheme.colors.textSecondary,
+            title = { Text(stringResource(Res.string.debug_reset_title)) },
+            text = { Text(stringResource(Res.string.debug_reset_body)) },
+            confirmButton = {
+                TextButton(onClick = { reviewReset.resetToFirstRun() }) {
+                    // Caution amber, never alarm red — the palette has no alarm red (CLAUDE.md #5).
+                    Text(stringResource(Res.string.debug_reset_confirm), color = AspenTheme.colors.caution)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) {
+                    Text(stringResource(Res.string.debug_reset_cancel), color = AspenTheme.colors.textPrimary)
+                }
+            },
+        )
     }
 }
 

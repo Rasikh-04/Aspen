@@ -1,8 +1,8 @@
 package app.aspen.android
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -49,6 +49,7 @@ import app.aspen.ui.AspenApp
 import app.aspen.ui.AspenDeps
 import app.aspen.ui.companion.CompanionNotificationsControl
 import app.aspen.ui.companion.CompanionOverlayControl
+import app.aspen.ui.debug.ReviewResetControl
 import app.aspen.ui.generated.resources.Res
 import app.aspen.ui.generated.resources.safety_ai_fallback
 import kotlin.time.Clock
@@ -126,17 +127,26 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         AspenLocalStorage.init(applicationContext)
-        val isDebug = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
         setContent {
             val safeFallback = stringResource(Res.string.safety_ai_fallback)
-            val deps = remember(safeFallback) { buildDeps(safeFallback, isDebug) }
+            val deps = remember(safeFallback) { buildDeps(safeFallback) }
             AspenApp(deps = deps)
         }
     }
 
+    /**
+     * REVIEW-BUILD ONLY. `clearApplicationUserData` wipes files, prefs and databases and kills the
+     * process — deliberately blunt, so a reviewer's next language pass starts from a state
+     * indistinguishable from a fresh install rather than from a hand-enumerated list of stores
+     * that could silently drift as new ones are added.
+     */
+    private val reviewResetControl = ReviewResetControl {
+        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).clearApplicationUserData()
+    }
+
     @OptIn(ExperimentalUuidApi::class)
-    private fun buildDeps(safeFallbackText: String, isDebug: Boolean): AspenDeps {
+    private fun buildDeps(safeFallbackText: String): AspenDeps {
         val newId = { Uuid.random().toString() }
         val cipher = platformLocalCipher()
 
@@ -163,10 +173,12 @@ class MainActivity : ComponentActivity() {
         val crisisSignals = CrisisSignals(DefaultCrisisSignalLexicon.lexicon)
 
         // Phase 6: the OPTIONAL account + the server-routed AI tier (docs/00 decisions #10/#11).
-        // The server URL is dev-only loopback in debug builds (10.0.2.2 = emulator host) and ABSENT
-        // in release — no production endpoint exists yet (deployment = Phase 6.9). Absent URL ⇒
-        // account row hidden and AI client Disabled: release behaviour is exactly Phase 4's.
-        val serverBaseUrl = if (isDebug) "http://10.0.2.2:8080" else null
+        // The URL comes from the build type, NOT from debuggability: only `debug` carries the
+        // emulator loopback (10.0.2.2 = host machine). It is absent in `release` (no production
+        // endpoint exists yet — deployment = Phase 6.9) and absent in `review`, whose reviewers are
+        // on real devices where that loopback is dead. Absent URL ⇒ account row hidden and AI
+        // client Disabled, so those builds provably never touch the network.
+        val serverBaseUrl = BuildConfig.DEV_SERVER_URL
         val sessionStore = PersistentSessionStore(cipher, FileEncryptedBlobStore("account_session"))
         val http = serverBaseUrl?.let { HttpClient(CIO) }
         val accountManager = serverBaseUrl?.let { ServerAccountManager(it, sessionStore, http!!) }
@@ -220,10 +232,11 @@ class MainActivity : ComponentActivity() {
             companionPrefsStore = companionPrefs,
             overlayControl = overlayControl,
             notificationsControl = notificationsControl,
-            isDebugBuild = isDebug,
+            isDebugBuild = BuildConfig.SHOW_REVIEW_TOOLS,
             languagePrefStore = PersistentLanguagePrefStore(cipher, FileEncryptedBlobStore("language_pref")),
             accountManager = accountManager,
             backupManager = backupManager,
+            reviewResetControl = reviewResetControl.takeIf { BuildConfig.SHOW_REVIEW_TOOLS },
         )
     }
 }

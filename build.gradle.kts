@@ -27,7 +27,9 @@ val copyLint = tasks.register<CopyLintTask>("copyLint") {
     stringFiles.from(
         fileTree(rootDir) {
             include("**/src/**/composeResources/values*/strings.xml")
-            include("**/src/main/res/values*/strings.xml")
+            // Every Android source set, not just `main` — a build-type or flavour source set
+            // (e.g. androidApp/src/review) must not be able to slip user-facing copy past the gate.
+            include("**/src/*/res/values*/strings.xml")
             exclude("**/build/**")
         },
     )

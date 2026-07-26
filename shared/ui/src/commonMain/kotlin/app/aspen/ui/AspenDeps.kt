@@ -49,4 +49,9 @@ data class AspenDeps(
     val accountManager: app.aspen.domain.account.AccountManager? = null,
     /** Phase 6: E2E backup (docs/08 §2). Null → backup UI absent (e.g. iOS, or signed out). */
     val backupManager: app.aspen.domain.sync.BackupManager? = null,
+    /**
+     * Review-build only (docs/12 §3): return to first-run state between language passes. Null in
+     * production builds, and only ever surfaced when [isDebugBuild] is also true.
+     */
+    val reviewResetControl: app.aspen.ui.debug.ReviewResetControl? = null,
 )

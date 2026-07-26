@@ -204,6 +204,7 @@ fun AppScaffold(
                             safetyEngine = deps.safetyEngine,
                             crisisSignals = deps.crisisSignals,
                             onBack = { navController.popBackStack() },
+                            reviewReset = deps.reviewResetControl,
                         )
                     }
                 }

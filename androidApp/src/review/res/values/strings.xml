@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overrides for the NON-PRODUCTION `review` build type (docs/12 §3). The launcher label must
+     make it obvious on the home screen that this is not the real Aspen: it carries provisional,
+     non-advisor-verified crisis content and unreviewed draft translations. Scanned by the root
+     copyLint gate like every other string file. -->
+<resources>
+    <string name="app_name_android">Aspen — Language Review</string>
+</resources>

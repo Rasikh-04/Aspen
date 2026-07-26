@@ -10,6 +10,59 @@ Google/Apple sign-in, device-to-device key transfer, prod DB/hosting/mail.
 
 ---
 
+## Language-review APK (2026-07-26, `feat/language-review-apk`)
+
+A **non-production signed build** so native-speaker, ED-informed reviewers can read every translated
+surface in the running app instead of reviewing CSV rows out of context. We transcribe their notes
+back into `l10n/worksheets/*.csv` ourselves.
+
+- **New `review` build type** (`androidApp/build.gradle.kts`): `initWith(release)`, signed,
+  **not** debuggable, `applicationIdSuffix = ".langreview"` + `versionNameSuffix = "-langreview"`,
+  `matchingFallbacks = ["release"]` (library modules have no `review` variant). Label overridden to
+  "Aspen — Language Review" via a new `androidApp/src/review/res` source set.
+- **Decoupled two things that were wrongly conflated.** `isDebug` was derived from
+  `FLAG_DEBUGGABLE` and gated *both* the review tooling *and* the dev server URL. Now two
+  `BuildConfig` fields: `SHOW_REVIEW_TOOLS` (debug + review) and `DEV_SERVER_URL` (**debug only** —
+  10.0.2.2 is an emulator loopback that is dead on a reviewer's real device). The review build
+  therefore carries no server URL at all and provably never touches the network.
+- **`copyLint` widened** from `**/src/main/res/...` to `**/src/*/res/...` so a build-type or flavour
+  source set can't slip user-facing copy past the gate. Confirmed: 15 → 16 string files scanned.
+- **Review-only reset** (`ReviewResetControl`, `AspenDeps.reviewResetControl`): Android impl calls
+  `ActivityManager.clearApplicationUserData()` so each language pass can start from a true first
+  run. Placed on the already-English review-tools screen, **not** in Settings — Settings is a
+  surface under review and untranslated chrome there would pollute the copy being reviewed.
+- **Signing:** review-only 4096-bit key, gitignored (`*.jks`, `keystore.properties`), credentials
+  read from `keystore.properties` or `ASPEN_REVIEW_*` env vars. The signing config is skipped when
+  the material is absent, so other devs and CI still build `debug`/`release` without the key.
+  **Not the production upload key** — this build never goes to Play.
+- **Reviewer guide:** `docs/L10N_DEVICE_REVIEW.md` (surface-by-surface routes + known gaps).
+- **Verified:** `assembleReview` green and signature-verified (`apksigner`, non-debuggable,
+  `app.aspen.android.langreview` / `0.1.0-langreview`); `copyLint` + `crisisGate` pass;
+  `:shared:ui:testAndroidHostTest`, `:shared:domain:jvmTest`, `:shared:ui:compileKotlinMetadata`
+  green. **`crisisGateStrict` still RED by design** (14 findings) — this variant is not a release.
+
+### Leftouts / known gaps recorded here deliberately
+
+- **`CrisisRegistryParityTest` is RED, and was already red before this work** — `744c0d3` (the
+  DEBUG-ONLY l10n import) rewrote `config/safety/crisis/*.json` with researched contact values but
+  never updated the in-code `CrisisRegistry.kt` mirror (untouched since Phase 2 `d4f756c`).
+  **Consequence, and it is the safe one:** the runtime resolves against the *in-code* registry, so
+  every contact value in the shipped APK is the literal `TODO-VERIFY` and `SafetyScreen` renders it
+  **non-tappable**. No unverified crisis number is compiled into any build. Do **not** "fix" the
+  parity test by copying the researched numbers into Kotlin — that would put unverified contacts in
+  the app. It gets fixed when advisors sign the registry off.
+- **`safety_body` has no translation in any of the 6 languages** — the safety-screen body renders in
+  English everywhere. Sensitive copy with no draft; needs writing with an advisor, not correcting.
+  Flagged to reviewers in `docs/L10N_DEVICE_REVIEW.md`.
+- **Overlay + notification-channel strings** (`companion-overlay-android/src/main/res`,
+  `notify_channel_*`) resolve against the **device** locale, not the in-app language override —
+  they are Android-system resources outside compose-resources' override mechanism. Not reviewable
+  via the in-app picker; flagged to reviewers.
+- The `review` APK is **not** renamed by Gradle (AGP 9's variant-output rename API is fragile) —
+  it is copied to its distribution name at release-upload time instead.
+
+---
+
 ## Phase 3 — icon pack (2026-07-10, `feat/l10n-review-harness`)
 
 Per `docs/ASPEN_DESIGN_ROADMAP.md` §3 Phase 3 (roadmap's own numbering, not this file's KMP-build
